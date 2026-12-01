@@ -12,42 +12,67 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Download repository
       - name: Download project
         uses: actions/checkout@v4
 
+      # 2. Extract Android source project
       - name: Extract project
-        run: unzip WiFiDataBurner-Android-Cloud-Build.zip -d source
+        run: |
+          unzip WiFiDataBurner-Android-Cloud-Build.zip -d source
+          ls -la source/WiFiDataBurner
 
+      # 3. Configure Java
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
+      # 4. Configure Gradle
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-          with:
-            cmdline-tools-version: latest
-            accept-android-sdk-licenses: true
+      # 5. Use Android SDK already installed on GitHub runner
+      - name: Configure Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
+      # 6. Accept licenses and install required packages
       - name: Install Android packages
         run: |
-          sdkmanager --sdk_root="$ANDROID_HOME" --install \
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: Android SDK manager not found"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      # 7. Compile Android APK
       - name: Build APK
         run: gradle --no-daemon assembleDebug
         working-directory: source/WiFiDataBurner
 
+      # 8. Upload generated APK
       - name: Save APK
         uses: actions/upload-artifact@v4
         with:
           name: WiFi-Data-Burner-APK
           path: source/WiFiDataBurner/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
