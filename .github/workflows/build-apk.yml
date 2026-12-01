@@ -1,1 +1,53 @@
 
+name: Build Wi-Fi Data Burner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Extract project
+        run: unzip WiFiDataBurner-Android-Cloud-Build.zip -d source
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: latest
+          accept-android-sdk-licenses: true
+
+      - name: Install Android packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug
+        working-directory: source/WiFiDataBurner
+
+      - name: Save APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WiFi-Data-Burner-APK
+          path: source/WiFiDataBurner/app/build/outputs/apk/debug/app-debug.apk
